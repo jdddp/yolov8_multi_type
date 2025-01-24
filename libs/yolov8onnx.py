@@ -131,9 +131,7 @@ class YOLOV8ONNX:
                     'conf':box_conf,
                     'category':category
                 })
-            # print(pred_n)
-            # print('ok')
-            
+
         
         return pred_n
 
@@ -151,19 +149,6 @@ class YOLOV8ONNX:
         # self.draw(img_src, pred)
         return pred
 
-    def draw(self, img, pred):
-        """visualize"""
-        img_copy = img.copy()
-        if len(pred):
-            for detect in pred:
-                score = str(detect[-2])
-
-                detect = [int((detect[0] - detect[2] / 2) * self.x_scale), int((detect[1] - detect[3] / 2) * self.y_scale),
-                          int((detect[0] + detect[2] / 2) * self.x_scale), int((detect[1] + detect[3] / 2) * self.y_scale)]
-                img_copy = cv2.rectangle(img_copy, (detect[0], detect[1]), (detect[2], detect[3]), (255, 0, 0), 2)
-                cv2.putText(img_copy, score, (detect[0]+10, detect[1]+10), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 255), 2)
-        cv2.imwrite('test_onnx.jpg', img_copy)
-        return img_copy
 
 # if __name__=="__main__":
 #     model = YOLOV8ONNX(
