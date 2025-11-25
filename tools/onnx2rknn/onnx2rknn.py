@@ -9,8 +9,8 @@ from rknn.api import RKNN
 from math import exp
 import pdb
 
-ONNX_MODEL = './20250113_rknn.onnx'
-RKNN_MODEL = './rknn_models/20250113_rknn.rknn'
+ONNX_MODEL = './ultralytics-rk3399/rknn_use.onnx'
+RKNN_MODEL = './ultralytics-rk3399/rknn_use.rknn'
 
 # ONNX_MODEL = './best.onnx'
 # RKNN_MODEL = './best.rknn'
@@ -19,20 +19,25 @@ DATASET = './dataset.txt'
 
 QUANTIZE_ON = False
 
-CLASSES = ['sed_low', 'sed_high','sed_special', 'sed_random']
+CLASSES = ['sed_404', 'sed_bjtl','sed_high', 'sed_jltl', 'sed_low', 'sed_lpc', 'sed_qtj', 'sed_sd', 'sed_special']
 
 
 meshgrid = []
 
+input_imgH = 1216
+input_imgW = 1216
+
 class_num = len(CLASSES)
 headNum = 3
 strides = [8, 16, 32]
-mapSize = [[80, 80], [40, 40], [20, 20]]
+map1 = input_imgH // strides[0]
+map2 = input_imgH // strides[1]
+map3 = input_imgH // strides[2]
+# mapSize = [[80, 80], [40, 40], [20, 20]]
+mapSize = [[map1, map1], [map2, map2], [map3, map3]]
 nmsThresh = 0.6
-objectThresh = 0.6
+objectThresh = 0.15
 
-input_imgH = 640
-input_imgW = 640
 
 def exp(x):
     return np.exp(x)
@@ -120,8 +125,6 @@ def softmax_normalize(data, num_classes, index, h, w, map_size):
     return loc_val
 
 def postprocess(out, img_h, img_w):
-    print('postprocess ... ')
-
     print('Postprocessing ...')
     detect_result = []
 
@@ -148,28 +151,6 @@ def postprocess(out, img_h, img_w):
                     cls_index = np.argmax(cls_vals)
                     cls_max = sigmoid(cls_vals[cls_index])
 
-                # if cls_max > objectThresh:
-                #     # 回归框解析
-                #     reg_dfl = [
-                #         softmax_normalize(reg_data, 4, lc, h, w, mapSize[index])
-                #         for lc in range(4)
-                #     ]
-
-                #     grid_index = (h * mapSize[index][1] + w) * 2
-                #     x1 = (meshgrid[grid_index] - reg_dfl[0]) * strides[index]
-                #     y1 = (meshgrid[grid_index + 1] - reg_dfl[1]) * strides[index]
-                #     x2 = (meshgrid[grid_index] + reg_dfl[2]) * strides[index]
-                #     y2 = (meshgrid[grid_index + 1] + reg_dfl[3]) * strides[index]
-
-                #     # 缩放到原始图像坐标
-                #     xmin = max(0, min(img_w, x1 * scale_w))
-                #     ymin = max(0, min(img_h, y1 * scale_h))
-                #     xmax = max(0, min(img_w, x2 * scale_w))
-                #     ymax = max(0, min(img_h, y2 * scale_h))
-
-                #     box = DetectBox(cls_index, cls_max, xmin, ymin, xmax, ymax)
-                #     print(box)
-                #     detect_result.append(box)
                 if cls_max > objectThresh:
                     # 回归框解析
                     reg_dfl = [
@@ -207,7 +188,12 @@ def export_rknn_inference(img):
 
     # pre-process config
     print('--> Config model')
-    rknn.config(mean_values=[[0, 0, 0]], std_values=[[255, 255, 255]], quantized_algorithm='normal', quantized_method='channel', target_platform='rk3588')
+    rknn.config(
+        mean_values=[[0, 0, 0]], 
+        std_values=[[255, 255, 255]], 
+        quantized_algorithm='normal', 
+        quantized_method='channel', 
+        target_platform='rk3588')
     print('done')
 
     # Load ONNX model
@@ -256,11 +242,9 @@ if __name__ == '__main__':
     print('This is main ...')
     GenerateMeshgrid()
 
-    img_path = '/suanfa-1/jzp/0002_dataset/0000_blade/EX_OB/onnx2rknn/test.jpg'
+    img_path = './tools/onnx2rknn/test.jpg'
     orig_img = cv2.imread(img_path)
     img_h, img_w = orig_img.shape[:2]
-    
-    
     origimg = cv2.resize(orig_img, (input_imgW, input_imgH), interpolation=cv2.INTER_LINEAR)
     origimg = cv2.cvtColor(origimg, cv2.COLOR_BGR2RGB)
     origimg = origimg

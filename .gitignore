@@ -1,0 +1,3 @@
+/test/onnx_infer
+/test/rknn_infer
+/ultralytics-rk3399/runs

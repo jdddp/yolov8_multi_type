@@ -36,8 +36,10 @@ class YOLOV8ONNX:
         print(f'{self.model_name} warmup finished')
 
     def preprocess(self, img):
+        self.img_shape = img.shape[:2]
         self.x_scale = img.shape[1] / self.imgsz
         self.y_scale = img.shape[0] / self.imgsz
+        img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
         img = cv2.resize(img, (self.imgsz, self.imgsz))
         img = img / 255.
         img = img.transpose(2,0,1)
@@ -91,9 +93,9 @@ class YOLOV8ONNX:
     def get_inter(self, box1, box2):
         """计算两个边界框的交集面积"""
         box1_x1, box1_y1, box1_x2, box1_y2 = box1[0] - box1[2] / 2, box1[1] - box1[3] / 2, \
-                                                box1[0] + box1[2] / 2, box1[1] + box1[3] / 2
-        box2_x1, box2_y1, box2_x2, box2_y2 = box2[0] - box2[2] / 2, box2[1] - box1[3] / 2, \
-                                                box2[0] + box2[2] / 2, box2[1] + box2[3] / 2
+                                             box1[0] + box1[2] / 2, box1[1] + box1[3] / 2
+        box2_x1, box2_y1, box2_x2, box2_y2 = box2[0] - box2[2] / 2, box2[1] - box2[3] / 2, \
+                                             box2[0] + box2[2] / 2, box2[1] + box2[3] / 2
         if box1_x1 > box2_x2 or box1_x2 < box2_x1:
             return 0
         if box1_y1 > box2_y2 or box1_y2 < box2_y1:
@@ -107,6 +109,7 @@ class YOLOV8ONNX:
         inter = x_inter * y_inter
         return inter
 
+
     def reconstruct_ans(self,pred):
         '''filter according to each cate's conf
         '''
@@ -115,25 +118,44 @@ class YOLOV8ONNX:
             box_conf = float(box[4])
             class_id = int(box[5])
             category = self.id2label[class_id]
-        
             if self.id2label[class_id] not in self.visible_classes:
                 continue
-            # print(box)
             if box_conf >= self.conf_lst[class_id]:
                 x1 = max(int((box[0] - box[2] / 2) * self.x_scale), 0)
-                # print(x1)
                 y1 = max(int((box[1] - box[3] / 2) * self.y_scale), 0)
-                x2 = min(int((box[0] + box[2] / 2) * self.x_scale), 1280)
-                # print(x2)
-                y2 = min(int((box[1] + box[3] / 2) * self.y_scale), 1280)
-                pred_n.append({
-                    'bbox':[x1,y1,x2,y2],
-                    'conf':box_conf,
-                    'category':category
-                })
+                x2 = min(int((box[0] + box[2] / 2) * self.x_scale), self.img_shape[1])
+                y2 = min(int((box[1] + box[3] / 2) * self.y_scale), self.img_shape[0])
+                w = x2 - x1
+                h = y2 - y1
+                if x1 < 0 or y1 < 0 or w <= 0 or h <= 0:
+                    continue
 
-        
+                pred_n.append({
+                    'bbox': [x1, y1, x2, y2],
+                    'conf': box_conf,
+                    'category': category
+                })
+        #     elif box_conf >= self.conf_lst[4]:
+        #         '''报召回。任何框的综合置信度大于等于0.2则至少保留为low'''
+        #         if category not in ['sed_high', 'sed_qtj', 'sed_404', 'sed_sd']:
+        #             continue
+        #         x1 = max(int((box[0] - box[2] / 2) * self.x_scale), 0)
+        #         y1 = max(int((box[1] - box[3] / 2) * self.y_scale), 0)
+        #         x2 = min(int((box[0] + box[2] / 2) * self.x_scale), self.img_shape[1])
+        #         y2 = min(int((box[1] + box[3] / 2) * self.y_scale), self.img_shape[0])
+        #         w = x2 - x1
+        #         h = y2 - y1
+        #         if x1 < 0 or y1 < 0 or w <= 0 or h <= 0:
+        #             continue
+
+        #         pred_n.append({
+        #             'bbox': [x1, y1, x2, y2],
+        #             'conf': box_conf,
+        #             'category': 'sed_low'
+        #         })
+
         return pred_n
+
 
     def infer(self, img_src):
         img  = self.preprocess(img_src)
@@ -149,15 +171,61 @@ class YOLOV8ONNX:
         # self.draw(img_src, pred)
         return pred
 
+def draw_results(image, results, class_names):
+    """
+    在图片上绘制检测结果。
+    """
+    for box in results:
+        xmin, ymin, xmax, ymax = int(box['bbox'][0]), int(box['bbox'][1]), int(box['bbox'][2]), int(box['bbox'][3])
+        category = box['category']
+        score = box['conf']
+        
+        cv2.rectangle(image, (xmin, ymin), (xmax, ymax), (0, 255, 0), 2)
+        
+        label = f'{category}: {score:.2f}'
+        cv2.putText(image, label, (xmin, ymin + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 255), 2)
+    return image
 
-# if __name__=="__main__":
-#     model = YOLOV8ONNX(
-#         model_name = 'sound_event_detection',
-#         cfg_path   = '/modeConfig.ini'
-#     )
-#     img  = cv2.imread('test.jpg')
-#     pred = model.infer(img)
-#     print(pred)
+
+
+if __name__=="__main__":
+    model = YOLOV8ONNX(
+        model_name = 'sound_event_detection',
+        cfg_path   = './modelConfig.ini'
+    )
+    data_path = '../test/src_imgs'
+    dst_path  = '../test/onxx_infer'
+    os.makedirs(dst_path, exist_ok=True)
+    if osp.isdir(data_path):
+        for img_name in os.listdir(data_path):
+            img_path = osp.join(data_path, img_name)
+            img = cv2.imread(img_path)
+            if img is None:
+                print(f"Failed to read image from {img_path}")
+                continue
+            pred = model.infer(img)
+            print(pred)
+            # 绘制结果
+            output_image = draw_results(img.copy(), pred, model.classes)
+            # 保存结果图片
+            cv2.imwrite(osp.join(dst_path, img_name), output_image)
+            print(f"Detection result saved to {dst_path}")
+            # 释放资源
+
+    else:
+        img  = cv2.imread(data_path)
+        if img is None:
+            print(f"Failed to read image from {data_path}")
+            exit()
+        pred = model.infer(img)
+        print(pred)
+        # 绘制结果
+        output_image = draw_results(img.copy(), pred, model.classes)
+        # 保存结果图片
+        cv2.imwrite(osp.join(dst_path, img_name), output_image)
+        print(f"Detection result saved to {dst_path}")
+
+
     
 
 
