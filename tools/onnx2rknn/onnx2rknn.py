@@ -19,7 +19,7 @@ DATASET = './dataset.txt'
 
 QUANTIZE_ON = False
 
-CLASSES = ['sed_404', 'sed_bjtl','sed_high', 'sed_jltl', 'sed_low', 'sed_lpc', 'sed_qtj', 'sed_sd', 'sed_special']
+CLASSES = []
 
 
 meshgrid = []
